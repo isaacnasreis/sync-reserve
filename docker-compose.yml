@@ -1,0 +1,66 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: sync-reserve-db
+    environment:
+      POSTGRES_DB: sync_reserve
+      POSTGRES_USER: sync_reserve_user
+      POSTGRES_PASSWORD: sync_reserve_pass
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sync_reserve_user -d sync_reserve"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - sync-reserve-network
+
+  redis:
+    image: redis:7-alpine
+    container_name: sync-reserve-cache
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - sync-reserve-network
+
+  app:
+    build: .
+    container_name: sync-reserve-app
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: sync_reserve
+      DB_USERNAME: sync_reserve_user
+      DB_PASSWORD: sync_reserve_pass
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      JWT_SECRET: ${JWT_SECRET:-c2VuaGFTdXBlclNlY3JldGFQYXJhT0F1dGVudGljYWNhb0pXVDIwMjQhIQ==}
+      JWT_EXPIRATION: 3600000
+      JWT_REFRESH_EXPIRATION: 86400000
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - sync-reserve-network
+
+volumes:
+  postgres_data:
+
+networks:
+  sync-reserve-network:
+    driver: bridge
